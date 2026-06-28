@@ -134,7 +134,16 @@ function restructureV123(body) {
       }
     }
 
-    const isCoreContext = (t) => {
+    const isCoreContext = (t, role) => {
+      // Only hoist genuine static scaffolding. Claude Code injects this either
+      // as role:"system" messages (the deferred-tools / ToolSearch notice) or
+      // as <system-reminder> blocks (claudeMd, plans, skills catalog). We must
+      // NOT match bare conversational prose that merely mentions these strings:
+      // stripping a real assistant/user turn empties it, the empty-message
+      // filter deletes it, and a deleted assistant turn orphans the system
+      // reminder that preceded it → API 400 "role 'system' must precede an
+      // 'assistant' message or end the array".
+      if (role !== "system" && !t.startsWith("<system-reminder>")) return false;
       if (t.includes("<local-command-stdout>") || t.includes("<local-command-caveat>")) {
         return false;
       }
@@ -167,7 +176,7 @@ function restructureV123(body) {
 
       for (const block of msg.content) {
         if (typeof block.text === "string") {
-          if (isCoreContext(block.text)) {
+          if (isCoreContext(block.text, msg.role)) {
             // Always extract core context to move to Msg 0
             coreBlocks.push(block);
             continue;
@@ -201,6 +210,18 @@ function restructureV123(body) {
 
     // Remove any completely empty messages that might have been created
     body.messages = body.messages.filter((m) => m.content && m.content.length > 0);
+
+    // Safety net: the API requires every role:"system" message to be
+    // immediately followed by an assistant message or to end the array.
+    // Trimming/extraction above can delete the assistant turn a system
+    // reminder was attached to and orphan it. Relabel any such orphan to
+    // "user" so its content survives without producing a 400.
+    for (let i = 0; i < body.messages.length; i++) {
+      const m = body.messages[i];
+      if (m.role !== "system") continue;
+      const next = body.messages[i + 1];
+      if (next && next.role !== "assistant") m.role = "user";
+    }
 
   } catch (err) {
     console.error("[transform] *** ERROR IN restructureV123 ***", err);
