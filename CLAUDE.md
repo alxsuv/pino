@@ -23,7 +23,13 @@ AUTO_CACHE=1 TRANSFORM_FILE=./src/transforms/default.js \
 node bin/pino-proxy.js
 ```
 
-Requires Node >= 20 (ESM, top-level `await`). No tests and no linter yet.
+Requires Node >= 20 (ESM, top-level `await`). No linter yet.
+
+```bash
+npm test    # node --test over test/*.test.js (zero deps, synthetic fixtures)
+```
+
+Tests use the built-in `node:test` runner with fully anonymized, hand-built request fixtures in `test/fixtures.js` — no real session IDs, paths, or user content. `test/transform.test.js` covers the `restructureV123` regression (assistant prose mentioning "ToolSearch" must not be hoisted/deleted, which used to orphan a `role:"system"` reminder → API 400) plus the safety-net relabel pass. `test/cache.test.js` covers breakpoint injection, the 4-cap, tail TTL, small-system stripping, and `ensureBetaHeader`.
 
 ## Layout
 
